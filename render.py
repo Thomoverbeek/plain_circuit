@@ -359,8 +359,36 @@ def make_sfx(path):
     out=np.clip(out,-1,1);s=(np.stack([out,out],1)*32767).astype('<i2')
     w=wave.open(path,'wb');w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes(s.tobytes());w.close()
 
+def prep_job(job):
+    """If script.json has no timings: build audio.mp3 from s00.mp3.. and fill ends/scenes/duration."""
+    global SCENE_T,DUR
+    p=os.path.join(job,'script.json');j=json.load(open(p))
+    if 'duration' not in j or not os.path.exists(os.path.join(job,'audio.mp3')):
+        ss_=j['sentences'];t=0.3;starts=[];durs=[]
+        for i,x in enumerate(ss_):
+            f=os.path.join(job,'s%02d.mp3'%i)
+            d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f]).decode().strip())
+            starts.append(t);durs.append(d);nxt=ss_[i+1]['scene'] if i+1<len(ss_) else None
+            t+=d+(0.35 if nxt==x['scene'] else 0.6)
+        cmd=['ffmpeg','-y','-loglevel','error'];flt=[]
+        for i,x in enumerate(ss_):
+            cmd+=['-i',os.path.join(job,'s%02d.mp3'%i)];ms=int(starts[i]*1000)
+            flt.append('[%d:a]aresample=44100,aformat=channel_layouts=mono,adelay=%d:all=1[a%d]'%(i,ms,i))
+        flt.append(''.join('[a%d]'%i for i in range(len(ss_)))+'amix=inputs=%d:normalize=0[m]'%len(ss_))
+        cmd+=['-filter_complex',';'.join(flt),'-map','[m]','-b:a','192k',os.path.join(job,'audio.mp3')]
+        subprocess.check_call(cmd)
+        scenes={};
+        for i,x in enumerate(ss_):
+            x['end']=round(starts[i]+durs[i]+0.18,3)
+            if x['scene'] not in scenes: scenes[x['scene']]=[0.0 if not scenes else round(starts[i]-0.3,3),0]
+        names=list(scenes)
+        for a,b in zip(names,names[1:]): scenes[a][1]=scenes[b][0]
+        total=starts[-1]+durs[-1]+1.8;scenes[names[-1]][1]=round(total,3)
+        j['scenes']=scenes;j['duration']=round(total,3);json.dump(j,open(p,'w'),indent=1)
+    SCENE_T={k:tuple(v) for k,v in j['scenes'].items()};DUR=j['duration']
+
 def build(job,outfile):
-    os.environ['PC_JOB']=job
+    os.environ['PC_JOB']=job;prep_job(job)
     tmp=os.path.join(job,'tmp');os.makedirs(tmp,exist_ok=True)
     total=int(DUR*FPS);half=total//2
     ps=[subprocess.Popen([sys.executable,os.path.abspath(__file__),'part',str(a),str(b),os.path.join(tmp,f'p{i}.mp4')],env=dict(os.environ)) for i,(a,b) in enumerate(((0,half),(half,total)))]
