@@ -19,7 +19,7 @@ jobs:
           python-version: "3.11"
       - name: Install
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 libfontconfig1
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 libegl1 libgles2 libfontconfig1 libglib2.0-0
           pip install skia-python numpy
       - name: Render
         run: python render.py build jobs/${{ github.event.inputs.job }} out.mp4
