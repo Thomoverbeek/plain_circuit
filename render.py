@@ -460,14 +460,16 @@ def prep_job(job):
     p=os.path.join(job,'script.json');j=json.load(open(p))
     if 'duration' not in j or not os.path.exists(os.path.join(job,'audio.mp3')):
         ss_=j['sentences'];t=0.05;starts=[];durs=[]
+        TRIM='silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.05,areverse'
         for i,x in enumerate(ss_):
-            f=os.path.join(job,'s%02d.mp3'%i)
+            f=os.path.join(job,'t%02d.wav'%i)
+            subprocess.check_call(['ffmpeg','-y','-loglevel','error','-i',os.path.join(job,'s%02d.mp3'%i),'-af',TRIM,f])
             d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f]).decode().strip())
             starts.append(t);durs.append(d);nxt=ss_[i+1]['scene'] if i+1<len(ss_) else None
-            t+=d+(0.35 if nxt==x['scene'] else 0.6)
+            t+=d+(0.22 if nxt==x['scene'] else 0.42)
         cmd=['ffmpeg','-y','-loglevel','error'];flt=[]
         for i,x in enumerate(ss_):
-            cmd+=['-i',os.path.join(job,'s%02d.mp3'%i)];ms=int(starts[i]*1000)
+            cmd+=['-i',os.path.join(job,'t%02d.wav'%i)];ms=int(starts[i]*1000)
             flt.append('[%d:a]aresample=44100,aformat=channel_layouts=mono,adelay=%d:all=1[a%d]'%(i,ms,i))
         flt.append(''.join('[a%d]'%i for i in range(len(ss_)))+'amix=inputs=%d:normalize=0[m]'%len(ss_))
         cmd+=['-filter_complex',';'.join(flt),'-map','[m]','-b:a','192k',os.path.join(job,'audio.mp3')]
