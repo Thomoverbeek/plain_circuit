@@ -1,0 +1,52 @@
+{
+ "sentences": [
+  {
+   "scene": "hook",
+   "text": "Your phone has no idea where you are!"
+  },
+  {
+   "scene": "hook",
+   "text": "It figures it out with a stopwatch."
+  },
+  {
+   "scene": "sats",
+   "text": "About twenty thousand kilometers above you, GPS satellites keep shouting the same message:"
+  },
+  {
+   "scene": "sats",
+   "text": "this is where I am, and this is exactly what time it is."
+  },
+  {
+   "scene": "clock",
+   "text": "Their atomic clocks are so precise that every message carries the exact moment it was sent."
+  },
+  {
+   "scene": "clock",
+   "text": "Your phone just notes when it arrives."
+  },
+  {
+   "scene": "dist",
+   "text": "The signal travels at the speed of light, so even a delay of less than a tenth of a second turns straight into distance."
+  },
+  {
+   "scene": "circles",
+   "text": "One satellite says you're somewhere on a giant ball."
+  },
+  {
+   "scene": "circles",
+   "text": "Three satellites cross those balls, and you're a single point on the map."
+  },
+  {
+   "scene": "fourth",
+   "text": "But your phone's clock isn't atomic."
+  },
+  {
+   "scene": "fourth",
+   "text": "So it listens to a fourth satellite to fix its own timing error."
+  },
+  {
+   "scene": "outro",
+   "text": "That's GPS: a stopwatch, the speed of light, and four voices from the sky."
+  }
+ ]
+}
