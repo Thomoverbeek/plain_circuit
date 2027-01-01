@@ -1,0 +1,33 @@
+{
+ "topic": "anc",
+ "sentences": [
+  {
+   "scene": "hook",
+   "text": "These headphones silence a jet engine by adding more sound."
+  },
+  {
+   "scene": "mics",
+   "text": "Tiny microphones on the outside listen to the noise around you."
+  },
+  {
+   "scene": "flip",
+   "text": "A chip flips that sound wave upside down and plays it into your ears."
+  },
+  {
+   "scene": "cancel",
+   "text": "When a peak meets a valley, they cancel out. Sound plus anti-sound equals silence."
+  },
+  {
+   "scene": "speed",
+   "text": "It all happens in under a millisecond, or you'd hear an echo."
+  },
+  {
+   "scene": "limits",
+   "text": "That's why it's great on steady hums like engines, and bad on sudden noises like voices."
+  },
+  {
+   "scene": "outro",
+   "text": "That's noise cancelling: a microphone, a mirror image, and perfect timing."
+  }
+ ]
+}
