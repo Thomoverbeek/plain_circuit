@@ -3,6 +3,7 @@ W,H,FPS=1080,1920,30
 BG=(11,13,16);WHITE=(245,247,250);CYAN=(0,229,255);MAG=(255,61,203);GREY=(138,147,160);DIM=(58,64,72)
 FD=os.path.join(os.path.dirname(os.path.abspath(__file__)),'fonts','Inter-%s.otf')
 _tf={}
+BRAND='GLOWCUIT'
 def font(w,s):
     if w not in _tf: _tf[w]=skia.Typeface.MakeFromFile(FD%w)
     return skia.Font(_tf[w],s)
@@ -258,7 +259,7 @@ def stage(cv,t):
         for i,(s,c) in enumerate(items):
             a=ss((tl-1.2-i*1.0)/0.5);text(cv,s,540,700+i*74+(1-a)*20,'Bold',52,c,a)
         a=ss((tl-5.2)/0.6)
-        text(cv,'PLAIN CIRCUIT',540,945,'Black',54,WHITE,a,glow=5)
+        text(cv,BRAND,540,945,'Black',54,WHITE,a,glow=5)
 
 SATC=[(330,560),(760,580),(520,880)]
 PT=(560,700)
@@ -387,7 +388,7 @@ def stage_anc(cv,t,k,tl,pr):
         text(cv,"NOISE CANCELLING =",540,330,'Black',64,WHITE,ss(tl/0.4))
         for i,(s_,c) in enumerate([("a microphone",CYAN),("a mirror image",WHITE),("perfect timing",MAG)]):
             a=ss((tl-1.0-i*1.0)/0.5);text(cv,s_,540,620+i*84+(1-a)*20,'Bold',56,c,a)
-        text(cv,'PLAIN CIRCUIT',540,945,'Black',54,WHITE,ss((tl-4.6)/0.6),glow=5)
+        text(cv,BRAND,540,945,'Black',54,WHITE,ss((tl-4.6)/0.6),glow=5)
 
 # ---------- frame ----------
 def frame(cv,t):
@@ -403,8 +404,9 @@ def frame(cv,t):
         cv.drawCircle(sx,sy,1.4+rng.rand(),P(WHITE,0.35*tw))
     stage(cv,t)
     # header
-    cv.drawCircle(300,153,9,P(CYAN,1,glow=4));cv.drawCircle(300,153,9,P(CYAN,1))
-    text(cv,'PLAIN CIRCUIT',560,168,'Black',46,WHITE)
+    dx=560-font('Black',46).measureText(BRAND)/2-30
+    cv.drawCircle(dx,153,9,P(CYAN,1,glow=4));cv.drawCircle(dx,153,9,P(CYAN,1))
+    text(cv,BRAND,560,168,'Black',46,WHITE)
     text(cv,'TECH IN 60 SECONDS',540,208,'SemiBold',22,GREY)
     k,tl,pr=scene_at(t)
     draw_pip(cv,t,POSES.get(k,POSES_EXTRA.get(k,{'arm':(0.6,-0.6)})))
