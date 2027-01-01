@@ -41,12 +41,13 @@ SENT=[("hook","Your phone has no idea where you are!"),("hook","It figures it ou
 ("outro","That's GPS: a stopwatch, the speed of light, and four voices from the sky.")]
 SCENE_T={"hook":(0,5.04),"sats":(5.04,15.32),"clock":(15.32,23.29),"dist":(23.29,29.99),"circles":(29.99,37.67),"fourth":(37.67,44.5),"outro":(44.5,52.0)}
 DUR=52.0
-TOPIC='gps'
+TOPIC='gps';SCENE_DEF={}
 JOB=os.environ.get('PC_JOB')
 _j=json.load(open(os.path.join(JOB,'script.json'))) if JOB else None
 if _j and 'duration' in _j:
     SENT=[(x['scene'],x['text']) for x in _j['sentences']];ENDS=[x['end'] for x in _j['sentences']]
     SCENE_T={k:tuple(v) for k,v in _j['scenes'].items()};DUR=_j['duration'];TOPIC=_j.get('topic','gps')
+    for _x in _j['sentences']: SCENE_DEF.setdefault(_x['scene'],_x)
 WORDS=[]  # (word,start,end)
 for i,(sc,tx) in enumerate(SENT):
     s=0.05 if i==0 else ENDS[i-1]+0.2
@@ -167,7 +168,8 @@ def draw_pip(cv,t,pose):
 POSES={'hook':{'arm':(-1.0,-1.0),'eye':1.35},'sats':{'arm':(0.5,-1.3)},'clock':{'arm':(0.6,-0.6),'eye':1.0},
  'dist':{'arm':(-1.3,0.5)},'circles':{'arm':(0.5,-1.2)},'fourth':{'arm':(-1.1,-1.1),'eye':1.25},'outro':{'arm':(-1.2,-1.2),'eye':1.2}}
 
-POSES_EXTRA={'mics':{'arm':(0.5,-1.2)},'flip':{'arm':(-1.1,-1.1),'eye':1.2},'cancel':{'arm':(-1.2,0.5),'eye':1.3},'speed':{'arm':(0.5,-1.3),'eye':1.2},'limits':{'arm':(0.6,-0.6)}}
+POSES_EXTRA={'_':{},'mics':{'arm':(0.5,-1.2)},'flip':{'arm':(-1.1,-1.1),'eye':1.2},'cancel':{'arm':(-1.2,0.5),'eye':1.3},'speed':{'arm':(0.5,-1.3),'eye':1.2},'limits':{'arm':(0.6,-0.6)}}
+BLOCK_POSES=[{'arm':(-1.0,-1.0),'eye':1.3},{'arm':(0.5,-1.2)},{'arm':(0.6,-0.6)},{'arm':(-1.2,0.5),'eye':1.2}]
 # ---------- helpers ----------
 def label(cv,lines,t_l,y=290):
     for i,(s,c) in enumerate(lines):
@@ -188,6 +190,7 @@ def phone_marker(cv,t,x,y,a=1):
 def stage(cv,t):
     k,tl,pr=scene_at(t)
     if TOPIC=='anc': return stage_anc(cv,t,k,tl,pr)
+    if TOPIC=='blocks': return stage_blocks(cv,t,k,tl,pr)
     cx,cy,R,ga=cam(t)
     # scene fade in/out
     sa=ss(tl/0.35)
@@ -390,6 +393,100 @@ def stage_anc(cv,t,k,tl,pr):
             a=ss((tl-1.0-i*1.0)/0.5);text(cv,s_,540,620+i*84+(1-a)*20,'Bold',56,c,a)
         text(cv,BRAND,540,945,'Black',54,WHITE,ss((tl-4.6)/0.6),glow=5)
 
+
+# ---------- scene building blocks (topic: blocks) ----------
+import re
+def wrap(s_,w,size,maxw):
+    f=font(w,size);lines=[];cur=''
+    for wd in s_.split():
+        tr=(cur+' '+wd).strip()
+        if cur and f.measureText(tr)>maxw: lines.append(cur);cur=wd
+        else: cur=tr
+    if cur: lines.append(cur)
+    return lines
+def arrow(cv,x0,y0,x1,y1,c,a=1):
+    cv.drawLine(x0,y0,x1,y1,P(c,a,False,5));ang=math.atan2(y1-y0,x1-x0)
+    for d in (2.6,-2.6): cv.drawLine(x1,y1,x1-26*math.cos(ang+d*0.16+0),y1-26*math.sin(ang+d*0.16),P(c,a,False,5))
+def v_stat(cv,d,tl,dur):
+    val=str(d.get('value',''));m=re.match(r'^([^\d]*)([\d][\d,\.]*)(.*)$',val)
+    u=ss(tl/0.25)
+    if m:
+        pre,num,suf=m.groups();dec=len(num.split('.')[1]) if '.' in num else 0
+        tgt=float(num.replace(',',''));cur=tgt*ss(tl/1.3)
+        txt=pre+(format(cur,',.%df'%dec))+suf
+    else: txt=val
+    k=1+0.5*math.exp(-tl*8)
+    size=190 if len(txt)<9 else (140 if len(txt)<13 else 100)
+    cv.save();cv.translate(540,700);cv.scale(k,k);text(cv,txt,0,0,'Black',size,CYAN,u,glow=10);cv.restore()
+    for i,l in enumerate(wrap(str(d.get('caption','')),'SemiBold',44,880)): text(cv,l,540,790+i*54,'SemiBold',44,GREY,ss((tl-0.6)/0.4))
+def v_flow(cv,d,tl,dur):
+    items=d.get('items',[])[:4];n=len(items);gap=70;bw=(920-gap*(n-1))/max(n,1);bw=min(bw,230);tot=bw*n+gap*(n-1);x0=540-tot/2;y=650;bh=170
+    for i,it in enumerate(items):
+        a=ss((tl-0.3-i*0.7)/0.4);x=x0+i*(bw+gap)
+        r=skia.Rect.MakeXYWH(x,y-bh/2+(1-a)*20,bw,bh)
+        cv.drawRoundRect(r,22,22,P(BG,a));cv.drawRoundRect(r,22,22,P(CYAN,0.45*a,False,9,glow=6));cv.drawRoundRect(r,22,22,P(WHITE,a,False,3.5))
+        ls=wrap(str(it),'Bold',34,bw-28)
+        for j,l in enumerate(ls): text(cv,l,x+bw/2,y-(len(ls)-1)*22+j*44+12+(1-a)*20,'Bold',34,WHITE,a)
+        if i<n-1:
+            aa=ss((tl-0.6-i*0.7)/0.4);arrow(cv,x+bw+10,y,x+bw+gap-10,y,MAG,aa)
+    t0=0.3+n*0.7
+    if tl>t0 and n>1:
+        q=((tl-t0)*0.45)%1;px=x0+bw/2+(tot-bw)*q;cv.drawCircle(px,y+bh/2+36,11,P(CYAN,1,glow=6));cv.drawCircle(px,y+bh/2+36,6,P(WHITE,1))
+def v_compare(cv,d,tl,dur):
+    for si,(side,cx_) in enumerate((('left',300),('right',780))):
+        sd=d.get(side,{});c=CYAN if si==0 else MAG;a0=ss((tl-0.3-si*0.5)/0.4)
+        r=skia.Rect.MakeXYWH(cx_-225,450,450,420)
+        cv.drawRoundRect(r,26,26,P(BG,a0));cv.drawRoundRect(r,26,26,P(c,0.4*a0,False,9,glow=6));cv.drawRoundRect(r,26,26,P(c,a0,False,3.5))
+        text(cv,str(sd.get('title','')),cx_,520,'Black',42,c,a0)
+        for i,pt in enumerate(sd.get('points',[])[:3]):
+            a=ss((tl-0.9-si*0.5-i*0.5)/0.4)
+            for j,l in enumerate(wrap(str(pt),'SemiBold',32,400)[:2]): text(cv,l,cx_,600+i*96+j*38+(1-a)*14,'SemiBold',32,WHITE,a)
+def v_bars(cv,d,tl,dur):
+    items=d.get('items',[])[:5];y0=500;rowh=min(120,420/max(len(items),1))
+    for i,it in enumerate(items):
+        lab,val=str(it[0]),float(it[1]);txt=str(it[2]) if len(it)>2 else ''
+        a=ss((tl-0.3-i*0.4)/0.4);g=ss((tl-0.4-i*0.4)/1.0);y=y0+i*rowh
+        text(cv,lab,60,y+36,'Bold',38,WHITE,a,align='l')
+        r=skia.Rect.MakeXYWH(60,y+52,900*val*g,30);cv.drawRoundRect(r,10,10,P(CYAN if i%2==0 else MAG,0.35*a,glow=8));cv.drawRoundRect(r,10,10,P(CYAN if i%2==0 else MAG,a))
+        if txt: text(cv,txt,60+900*val*g+14,y+80,'Bold',34,WHITE,a*g,align='l')
+def v_list(cv,d,tl,dur):
+    for i,it in enumerate(d.get('items',[])[:4]):
+        a=ss((tl-0.3-i*0.8)/0.4);y=560+i*110+(1-a)*18
+        cv.drawCircle(120,y-14,13,P(MAG,a,glow=5));cv.drawCircle(120,y-14,9,P(MAG,a))
+        for j,l in enumerate(wrap(str(it),'Bold',46,780)[:2]): text(cv,l,160,y+j*50,'Bold',46,WHITE,a,align='l')
+def v_wave(cv,d,tl,dur,t):
+    mode=d.get('mode','chaos');Y=680
+    if mode=='chaos': wave(cv,Y,170,lambda x:sig(x,t*2.2,1.6),CYAN)
+    elif mode=='hum': wave(cv,Y,130,lambda x:math.sin(0.03*x-t*5),CYAN)
+    elif mode=='cancel':
+        wave(cv,Y,130,lambda x:sig(x,t*2,0.7),CYAN,0.85,glow=0);wave(cv,Y,130,lambda x:-sig(x,t*2,0.7),MAG,0.85,glow=0)
+        u=ss((tl-0.8)/0.7);cv.drawLine(60,Y,1020,Y,P(WHITE,u,False,5))
+    elif mode=='pulse':
+        def f(x):
+            ph=(x-60)/960*4-t*0.9;q=ph%1;return 1.3*math.exp(-((q-0.5)*12)**2)
+        wave(cv,Y,130,f,CYAN)
+    else: wave(cv,Y,110,lambda x:sig(x,t*2,0.7),CYAN)
+def v_globe(cv,d,tl,dur,t):
+    R=290;cx,cy=540,690;draw_globe(cv,t,cx,cy,R,1.0);mx,my,mz=marker_xy(t,cx,cy,R)
+    if mz>0: phone_marker(cv,t,mx,my,1)
+    for i in range(3):
+        x,y,z=sat_pos(t,i,cx,cy,R);draw_sat(cv,x,y,R/300*1.9,1)
+VIS={'stat':v_stat,'flow':v_flow,'compare':v_compare,'bars':v_bars,'list':v_list}
+def stage_blocks(cv,t,k,tl,pr):
+    dd=SCENE_DEF.get(k,{});dur=SCENE_T[k][1]-SCENE_T[k][0];first=(k==list(SCENE_T)[0])
+    if first and t<0.35:
+        cv.translate((np.random.rand()-.5)*24*(1-t/0.35),(np.random.rand()-.5)*24*(1-t/0.35))
+    lab=dd.get('label','');c=MAG if dd.get('accent')=='magenta' else (WHITE if dd.get('accent')=='white' else CYAN)
+    if lab:
+        ls=wrap(lab.upper(),'Black',76,940)[:2]
+        for i,l in enumerate(ls):
+            if first: slam(cv,l,540,330+i*86,c if i else WHITE,tl)
+            else: text(cv,l,540,330+i*86+(1-ss(tl/0.3))*16,'Black',76,c if i else WHITE,ss(tl/0.3))
+    v=dd.get('visual',{});ty=v.get('type')
+    if ty=='wave': v_wave(cv,v,tl,dur,t)
+    elif ty=='globe': v_globe(cv,v,tl,dur,t)
+    elif ty in VIS: VIS[ty](cv,v,tl,dur)
+
 # ---------- frame ----------
 def frame(cv,t):
     cv.clear(skia.Color(*BG))
@@ -409,7 +506,7 @@ def frame(cv,t):
     text(cv,BRAND,560,168,'Black',46,WHITE)
     text(cv,'TECH IN 60 SECONDS',540,208,'SemiBold',22,GREY)
     k,tl,pr=scene_at(t)
-    draw_pip(cv,t,POSES.get(k,POSES_EXTRA.get(k,{'arm':(0.6,-0.6)})))
+    draw_pip(cv,t,BLOCK_POSES[list(SCENE_T).index(k)%4] if TOPIC=='blocks' else POSES.get(k,POSES_EXTRA.get(k,{'arm':(0.6,-0.6)})))
     # caption band
     shader=skia.GradientShader.MakeLinear([skia.Point(0,1380),skia.Point(0,1470)],[skia.Color(11,13,16,0),skia.Color(11,13,16,255)])
     p=skia.Paint(Shader=shader);cv.drawRect(skia.Rect.MakeXYWH(0,1380,W,H-1380),p)
@@ -485,6 +582,7 @@ def prep_job(job):
         total=starts[-1]+durs[-1]+1.8;scenes[names[-1]][1]=round(total,3)
         j['scenes']=scenes;j['duration']=round(total,3);json.dump(j,open(p,'w'),indent=1)
     SCENE_T={k:tuple(v) for k,v in j['scenes'].items()};DUR=j['duration'];TOPIC=j.get('topic','gps');ENDS=[x['end'] for x in j['sentences']]
+    for _x in j['sentences']: SCENE_DEF.setdefault(_x['scene'],_x)
 
 def build(job,outfile):
     os.environ['PC_JOB']=job;prep_job(job)
