@@ -40,14 +40,15 @@ SENT=[("hook","Your phone has no idea where you are!"),("hook","It figures it ou
 ("outro","That's GPS: a stopwatch, the speed of light, and four voices from the sky.")]
 SCENE_T={"hook":(0,5.04),"sats":(5.04,15.32),"clock":(15.32,23.29),"dist":(23.29,29.99),"circles":(29.99,37.67),"fourth":(37.67,44.5),"outro":(44.5,52.0)}
 DUR=52.0
+TOPIC='gps'
 JOB=os.environ.get('PC_JOB')
-if JOB:
-    _j=json.load(open(os.path.join(JOB,'script.json')))
+_j=json.load(open(os.path.join(JOB,'script.json'))) if JOB else None
+if _j and 'duration' in _j:
     SENT=[(x['scene'],x['text']) for x in _j['sentences']];ENDS=[x['end'] for x in _j['sentences']]
-    SCENE_T={k:tuple(v) for k,v in _j['scenes'].items()};DUR=_j['duration']
+    SCENE_T={k:tuple(v) for k,v in _j['scenes'].items()};DUR=_j['duration'];TOPIC=_j.get('topic','gps')
 WORDS=[]  # (word,start,end)
 for i,(sc,tx) in enumerate(SENT):
-    s=0.18 if i==0 else ENDS[i-1]+0.2
+    s=0.05 if i==0 else ENDS[i-1]+0.2
     e=ENDS[i]-0.18
     ws=tx.split(); L=[len(w)+2 for w in ws]; tot=sum(L); t=s
     for w,l in zip(ws,L):
@@ -165,6 +166,7 @@ def draw_pip(cv,t,pose):
 POSES={'hook':{'arm':(-1.0,-1.0),'eye':1.35},'sats':{'arm':(0.5,-1.3)},'clock':{'arm':(0.6,-0.6),'eye':1.0},
  'dist':{'arm':(-1.3,0.5)},'circles':{'arm':(0.5,-1.2)},'fourth':{'arm':(-1.1,-1.1),'eye':1.25},'outro':{'arm':(-1.2,-1.2),'eye':1.2}}
 
+POSES_EXTRA={'mics':{'arm':(0.5,-1.2)},'flip':{'arm':(-1.1,-1.1),'eye':1.2},'cancel':{'arm':(-1.2,0.5),'eye':1.3},'speed':{'arm':(0.5,-1.3),'eye':1.2},'limits':{'arm':(0.6,-0.6)}}
 # ---------- helpers ----------
 def label(cv,lines,t_l,y=290):
     for i,(s,c) in enumerate(lines):
@@ -184,6 +186,7 @@ def phone_marker(cv,t,x,y,a=1):
 
 def stage(cv,t):
     k,tl,pr=scene_at(t)
+    if TOPIC=='anc': return stage_anc(cv,t,k,tl,pr)
     cx,cy,R,ga=cam(t)
     # scene fade in/out
     sa=ss(tl/0.35)
@@ -299,6 +302,93 @@ def circles_scene(cv,t,tl,mode):
             else:
                 if t>43.2: text(cv,'FIXED',PT[0]+100,PT[1]-20,'Black',34,CYAN,ss((t-43.2)/0.4))
 
+
+# ---------- topic: noise cancelling ----------
+KA=[0.020,0.047,0.090,0.170,0.310];AA=[1,.7,.5,.4,.3];WA=[3,4.7,7,9,13]
+def sig(x,t,jag=1.0):
+    return sum(a*math.sin(k*jag*x-w*t) for a,k,w in zip(AA,KA,WA))/2.4
+def wave(cv,y0,amp,fn,c,a=1,x0=60,x1=1020,sw=5,glow=6):
+    pth=skia.Path();n=160
+    for i in range(n+1):
+        x=x0+(x1-x0)*i/n;y=y0-amp*fn(x)
+        (pth.moveTo if i==0 else pth.lineTo)(x,y)
+    if glow: cv.drawPath(pth,P(c,0.55*a,False,sw+4,glow=glow))
+    cv.drawPath(pth,P(c,a,False,sw))
+def slam(cv,s_,x,y,c,tl,size=96,glow=8):
+    k=1+0.55*math.exp(-tl*9);cv.save();cv.translate(x,y);cv.scale(k,k)
+    text(cv,s_,0,0,'Black',size,c,1,glow=glow);cv.restore()
+def earcup(cv,x,y,a=1,pulse=0):
+    r=skia.Rect.MakeXYWH(x-75,y-125,150,250)
+    cv.drawRoundRect(r,60,60,P(BG,a));cv.drawRoundRect(r,60,60,P(CYAN,0.5*a,False,9,glow=6));cv.drawRoundRect(r,60,60,P(WHITE,a,False,4))
+    cv.drawCircle(x+10,y,46,P(CYAN,0.14*a));cv.drawCircle(x+10,y,46,P(CYAN,0.8*a,False,3))
+    cv.drawCircle(x+10,y,14,P(CYAN,a))
+def stage_anc(cv,t,k,tl,pr):
+    dur=SCENE_T[k][1]-SCENE_T[k][0];Y=660
+    if k=='hook':
+        F=ENDS[0]-1.05
+        if t<0.35:
+            cv.translate((np.random.rand()-.5)*26*(1-t/0.35),(np.random.rand()-.5)*26*(1-t/0.35))
+        if t<F-0.6:
+            amp=170*(1+0.12*math.sin(t*40))
+            wave(cv,Y,amp,lambda x:sig(x,t*2.2,1.6),CYAN,1,sw=5)
+            slam(cv,"JET ENGINE",540,330,WHITE,t)
+        elif t<F:
+            u=ss((t-(F-0.6))/0.6)
+            wave(cv,Y,170,lambda x:sig(x,t*2.2,1.6),CYAN,1)
+            wave(cv,Y,170,lambda x:-sig(x,t*2.2,1.6),MAG,u)
+            text(cv,"+ MORE SOUND",540,330,'Black',76,MAG,1,glow=8)
+        else:
+            d=t-F;u=ss(d/0.25)
+            wave(cv,Y,170*(1-u),lambda x:sig(x,t*2.2,1.6),CYAN,1-u*0.8,glow=0)
+            wave(cv,Y,170*(1-u),lambda x:-sig(x,t*2.2,1.6),MAG,1-u*0.8,glow=0)
+            cv.drawLine(60,Y,1020,Y,P(WHITE,0.5*u,False,14,glow=10));cv.drawLine(60,Y,1020,Y,P(WHITE,u,False,5))
+            slam(cv,"SILENCE",540,330,WHITE,d,110,12)
+    elif k=='mics':
+        text(cv,"MICS LISTEN",540,330,'Black',76,WHITE,ss(tl/0.3))
+        earcup(cv,760,Y)
+        for i in range(6):
+            r=(tl*170+i*95)%570
+            cv.drawCircle(150,Y,24+r,P(CYAN,0.85*(1-r/570),False,4))
+        cv.drawCircle(150,Y,16,P(WHITE,1));text(cv,"NOISE",150,Y+62,'Bold',30,GREY)
+        q=0.5+0.5*math.sin(tl*7);cv.drawCircle(685,Y-95,9+4*q,P(MAG,1,glow=7));cv.drawCircle(685,Y-95,9,P(MAG,1))
+        text(cv,"MIC",685,Y-130,'Bold',30,MAG)
+    elif k=='flip':
+        text(cv,"FLIP IT",540,330,'Black',76,CYAN,ss(tl/0.3))
+        m=ss((tl-0.9)/1.5);sign=math.cos(math.pi*m)
+        wave(cv,540,110,lambda x:sig(x,t*2,0.7),CYAN,1)
+        wave(cv,800,110,lambda x:sign*sig(x,t*2,0.7),MAG,1)
+        text(cv,"upside down" if m>0.5 else "copy",540,930,'SemiBold',34,GREY)
+    elif k=='cancel':
+        text(cv,"PEAK + VALLEY = 0",540,330,'Black',70,WHITE,ss(tl/0.3))
+        wave(cv,Y,130,lambda x:sig(x,t*2,0.7),CYAN,0.85,glow=0)
+        wave(cv,Y,130,lambda x:-sig(x,t*2,0.7),MAG,0.85,glow=0)
+        u=ss((tl-0.8)/0.7);cv.drawLine(60,Y,1020,Y,P(WHITE,0.5*u,False,14,glow=10));cv.drawLine(60,Y,1020,Y,P(WHITE,u,False,5))
+        if tl>1.5: text(cv,"SOUND + ANTI-SOUND = SILENCE",540,880,'SemiBold',32,GREY,ss((tl-1.5)/0.5))
+    elif k=='speed':
+        text(cv,"UNDER 1 MS",540,330,'Black',76,MAG,ss(tl/0.3),glow=6)
+        d=150*(1-ss(tl/(dur*0.6)))
+        wave(cv,Y,110,lambda x:sig(x,t*2,0.7),CYAN,0.6,glow=0,sw=3)
+        wave(cv,Y,110,lambda x:-sig(x-d,t*2,0.7),MAG,0.6,glow=0,sw=3)
+        wave(cv,Y,110,lambda x:sig(x,t*2,0.7)-sig(x-d,t*2,0.7),WHITE,1,sw=5)
+        text(cv,"late = echo" if d>12 else "on time = silence",540,900,'SemiBold',34,GREY)
+    elif k=='limits':
+        text(cv,"BEST ON HUMS",540,330,'Black',76,CYAN,ss(tl/0.3))
+        text(cv,"STEADY HUM",310,470,'Bold',40,WHITE);text(cv,"SUDDEN SOUND",770,470,'Bold',40,WHITE)
+        wave(cv,Y,90,lambda x:math.sin(0.03*x-t*6),CYAN,0.9,60,520,glow=0,sw=4)
+        wave(cv,Y,90,lambda x:-math.sin(0.03*x-t*6),MAG,0.9,60,520,glow=0,sw=4)
+        cv.drawLine(60,Y,520,Y,P(WHITE,1,False,5))
+        def spike(x):
+            ph=(x-560)/460*3-t*0.8;q=ph%1;return 1.4*math.exp(-((q-0.5)*14)**2)*(1 if int(ph)%2==0 else -1)
+        wave(cv,Y,90,spike,CYAN,0.9,560,1020,glow=0,sw=4)
+        wave(cv,Y,90,lambda x:-0.35*spike(x+40),MAG,0.7,560,1020,glow=0,sw=3)
+        wave(cv,Y,90,lambda x:spike(x)-0.35*spike(x+40),WHITE,1,560,1020,sw=4)
+        text(cv,"EASY",310,880,'Black',50,CYAN,ss((tl-1)/0.4));text(cv,"HARD",770,880,'Black',50,MAG,ss((tl-2.2)/0.4))
+    else:
+        text(cv,"NOISE CANCELLING =",540,330,'Black',64,WHITE,ss(tl/0.4))
+        for i,(s_,c) in enumerate([("a microphone",CYAN),("a mirror image",WHITE),("perfect timing",MAG)]):
+            a=ss((tl-1.0-i*1.0)/0.5);text(cv,s_,540,620+i*84+(1-a)*20,'Bold',56,c,a)
+        text(cv,'PLAIN CIRCUIT',540,945,'Black',54,WHITE,ss((tl-4.6)/0.6),glow=5)
+
 # ---------- frame ----------
 def frame(cv,t):
     cv.clear(skia.Color(*BG))
@@ -317,7 +407,7 @@ def frame(cv,t):
     text(cv,'PLAIN CIRCUIT',560,168,'Black',46,WHITE)
     text(cv,'TECH IN 60 SECONDS',540,208,'SemiBold',22,GREY)
     k,tl,pr=scene_at(t)
-    draw_pip(cv,t,POSES[k])
+    draw_pip(cv,t,POSES.get(k,POSES_EXTRA.get(k,{'arm':(0.6,-0.6)})))
     # caption band
     shader=skia.GradientShader.MakeLinear([skia.Point(0,1380),skia.Point(0,1470)],[skia.Color(11,13,16,0),skia.Color(11,13,16,255)])
     p=skia.Paint(Shader=shader);cv.drawRect(skia.Rect.MakeXYWH(0,1380,W,H-1380),p)
@@ -334,7 +424,7 @@ def frame(cv,t):
             cv.drawString(w[0],x,y,f,P(cc,1 if (on or t>=w[1]) else 0.55))
             x+=wt+sp
     # fade in/out
-    fa=1-ss((0.35-t)/0.35) if t<0.35 else 1
+    fa=1
     fo=ss((DUR-t)/0.5)
     a=min(fa,fo)
     if a<1: cv.drawRect(skia.Rect.MakeWH(W,H),P(BG,1-a))
@@ -356,15 +446,20 @@ def make_sfx(path):
     for k,(a0,b0) in list(SCENE_T.items())[1:]:
         i=int((a0-0.15)*SR);m=min(int(0.7*SR),n-i);tt=np.linspace(0,1,m)
         lp=np.convolve(rng.randn(m),np.ones(40)/40,'same');out[i:i+m]+=lp*np.sin(np.pi*tt)**2*0.175
+    m=int(0.6*SR);tt=np.arange(m)/SR;out[:m]+=np.sin(2*np.pi*58*tt)*np.exp(-tt*7)*0.55+rng.randn(m)*np.exp(-tt*40)*0.35
+    if TOPIC=='anc':
+        i=int((ENDS[0]-1.05)*SR);m=int(0.35*SR);tt=np.arange(m)/SR
+        out[i:i+m]+=np.sin(2*np.pi*(1200*tt-2200*tt*tt))*np.exp(-tt*9)*0.25
+        k2=int(0.18*SR);out[i-k2:i]*=0.5
     out=np.clip(out,-1,1);s=(np.stack([out,out],1)*32767).astype('<i2')
     w=wave.open(path,'wb');w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes(s.tobytes());w.close()
 
 def prep_job(job):
     """If script.json has no timings: build audio.mp3 from s00.mp3.. and fill ends/scenes/duration."""
-    global SCENE_T,DUR
+    global SCENE_T,DUR,TOPIC,ENDS
     p=os.path.join(job,'script.json');j=json.load(open(p))
     if 'duration' not in j or not os.path.exists(os.path.join(job,'audio.mp3')):
-        ss_=j['sentences'];t=0.3;starts=[];durs=[]
+        ss_=j['sentences'];t=0.05;starts=[];durs=[]
         for i,x in enumerate(ss_):
             f=os.path.join(job,'s%02d.mp3'%i)
             d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f]).decode().strip())
@@ -385,7 +480,7 @@ def prep_job(job):
         for a,b in zip(names,names[1:]): scenes[a][1]=scenes[b][0]
         total=starts[-1]+durs[-1]+1.8;scenes[names[-1]][1]=round(total,3)
         j['scenes']=scenes;j['duration']=round(total,3);json.dump(j,open(p,'w'),indent=1)
-    SCENE_T={k:tuple(v) for k,v in j['scenes'].items()};DUR=j['duration']
+    SCENE_T={k:tuple(v) for k,v in j['scenes'].items()};DUR=j['duration'];TOPIC=j.get('topic','gps');ENDS=[x['end'] for x in j['sentences']]
 
 def build(job,outfile):
     os.environ['PC_JOB']=job;prep_job(job)
